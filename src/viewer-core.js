@@ -83,6 +83,10 @@
     const showOpen = options.mode === 'standalone';
     return `
 <div class="toolbar" id="toolbar">
+  <button class="btn" id="btnToc" style="display:none" title="Toggle outline (Ctrl+Shift+O)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+    目錄
+  </button>
   ${showOpen ? `
   <button class="btn" id="btnOpen" title="Open .md file (Ctrl+O)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h4a2 2 0 0 1 2 2v1"/><path d="M20.27 10.73A2 2 0 0 0 18.88 10H5.12a2 2 0 0 0-1.95 2.44l1.35 6A2 2 0 0 0 6.47 20h11.06a2 2 0 0 0 1.95-1.56l1.35-6a2 2 0 0 0-.56-1.71Z"/></svg>
@@ -121,6 +125,15 @@
   <button class="btn" id="btnApplyExternal">載入最新版本</button>
   <button class="btn" id="btnDismissExternal">忽略</button>
 </div>
+
+<div class="toc-backdrop" id="tocBackdrop"></div>
+<aside class="toc-panel" id="tocPanel" aria-label="Document outline">
+  <div class="toc-header">
+    <span>目錄大綱</span>
+    <button class="toc-close" id="btnCloseToc" title="關閉目錄">&times;</button>
+  </div>
+  <nav class="toc-list" id="tocList"></nav>
+</aside>
 
 <div class="reading-view" id="readingView">
   <div class="empty-state" id="emptyState">
@@ -179,6 +192,9 @@
     let fileName = opts.initialFileName || '';
     let zenMode = false;
     let rawMode = false;
+    let tocOpen = false;
+    let tocUserToggled = false;
+    let headingNodes = [];
     let dirty = false;
     let watchEnabled = Boolean(opts.autoWatch && opts.fetchSource);
     let pollTimer = null;
@@ -201,6 +217,11 @@
     const updateBanner = document.getElementById('updateBanner');
     const btnApplyExternal = document.getElementById('btnApplyExternal');
     const btnDismissExternal = document.getElementById('btnDismissExternal');
+    const btnToc = document.getElementById('btnToc');
+    const tocPanel = document.getElementById('tocPanel');
+    const tocBackdrop = document.getElementById('tocBackdrop');
+    const tocList = document.getElementById('tocList');
+    const btnCloseToc = document.getElementById('btnCloseToc');
     const btnOpen = document.getElementById('btnOpen');
     const btnWatch = document.getElementById('btnWatch');
     const btnRaw = document.getElementById('btnRaw');
@@ -248,10 +269,12 @@
         emptyState.style.display = '';
         readingView.style.display = '';
         rawView.style.display = 'none';
+        btnToc.style.display = 'none';
         btnRaw.style.display = 'none';
         btnEdit.style.display = 'none';
         btnSave.style.display = 'none';
         btnExport.style.display = 'none';
+        setTocOpen(false, false);
         return;
       }
 
@@ -265,12 +288,16 @@
 
       if (!rawMode) {
         readingView.innerHTML = sanitizeMarkdown(mdContent);
+        buildToc();
+      } else {
+        setTocOpen(false, false);
       }
 
       readingView.style.display = rawMode ? 'none' : '';
       rawView.style.display = rawMode ? 'block' : 'none';
       btnRaw.classList.toggle('active', rawMode);
 
+      btnToc.style.display = !rawMode && headingNodes.length > 0 ? '' : 'none';
       btnRaw.style.display = '';
       btnEdit.style.display = '';
       btnExport.style.display = '';
@@ -279,6 +306,85 @@
       if (prevScrollY !== null) {
         window.scrollTo(0, prevScrollY);
       }
+      if (!rawMode) {
+        updateActiveHeading();
+      }
+    }
+
+    // ── Table of Contents (Outline) ──
+    function setTocOpen(open, isUserAction) {
+      if (isUserAction) tocUserToggled = true;
+      tocOpen = Boolean(open);
+      tocPanel.classList.toggle('open', tocOpen);
+      tocBackdrop.classList.toggle('open', tocOpen);
+      btnToc.classList.toggle('active', tocOpen);
+    }
+
+    function toggleToc() {
+      if (headingNodes.length === 0) return;
+      setTocOpen(!tocOpen, true);
+    }
+
+    function buildToc() {
+      headingNodes = Array.from(readingView.querySelectorAll('h1, h2, h3, h4'));
+      tocList.textContent = '';
+
+      if (headingNodes.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'toc-empty';
+        empty.textContent = '此文件沒有標題';
+        tocList.appendChild(empty);
+        setTocOpen(false, false);
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      headingNodes.forEach((h, idx) => {
+        const id = 'md-h-' + idx;
+        h.id = id;
+        const level = h.tagName.toLowerCase();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toc-item toc-' + level;
+        btn.dataset.targetId = id;
+        const label = (h.textContent || '').trim() || '(未命名標題)';
+        btn.textContent = label;
+        btn.title = label;
+        btn.addEventListener('click', () => {
+          h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (window.innerWidth < 1240) {
+            setTocOpen(false, true);
+          }
+        });
+        frag.appendChild(btn);
+      });
+      tocList.appendChild(frag);
+
+      // Auto-open on wide screens when document has multiple headings
+      if (!tocUserToggled && !zenMode && window.innerWidth >= 1240 && headingNodes.length >= 2) {
+        setTocOpen(true, false);
+      }
+    }
+
+    function updateActiveHeading() {
+      if (headingNodes.length === 0 || rawMode) return;
+      const offset = 90;
+      let activeIdx = 0;
+      for (let i = 0; i < headingNodes.length; i++) {
+        if (headingNodes[i].getBoundingClientRect().top <= offset) {
+          activeIdx = i;
+        } else {
+          break;
+        }
+      }
+      const items = tocList.querySelectorAll('.toc-item');
+      items.forEach((el, idx) => {
+        const isActive = idx === activeIdx;
+        el.classList.toggle('active', isActive);
+        if (isActive && tocOpen) {
+          el.scrollIntoView({ block: 'nearest' });
+        }
+      });
     }
 
     // ── Open file (File System Access API) ──
@@ -433,6 +539,10 @@ ${sanitizeMarkdown(mdContent)}
       toolbar.classList.toggle('hidden', zenMode);
       readingView.classList.toggle('zen', zenMode);
       rawView.classList.toggle('zen', zenMode);
+      tocPanel.classList.toggle('zen-top', zenMode);
+      if (zenMode && tocOpen) {
+        setTocOpen(false, false);
+      }
     }
 
     function toggleRaw() {
@@ -590,6 +700,13 @@ ${sanitizeMarkdown(mdContent)}
           saveFile();
         }
       }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+        if (!rawMode && headingNodes.length > 0) {
+          e.preventDefault();
+          toggleToc();
+        }
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
         if (opts.mode === 'standalone') {
           e.preventDefault();
@@ -605,18 +722,21 @@ ${sanitizeMarkdown(mdContent)}
       }
       if (e.key === 'Escape') {
         if (editorOverlay.classList.contains('open')) closeEditor();
+        else if (tocOpen && window.innerWidth < 1240) setTocOpen(false, true);
         else if (zenMode) toggleZen();
       }
     });
 
-    // ── Auto-hide toolbar on scroll ──
+    // ── Auto-hide toolbar on scroll & TOC scrollspy ──
     let scrollTimer;
     window.addEventListener('scroll', () => {
+      updateActiveHeading();
       if (!zenMode && (mdContent || opts.mode === 'page')) {
         if (window.scrollY > 120) {
           toolbar.classList.add('hidden');
           readingView.classList.add('zen');
           rawView.classList.add('zen');
+          tocPanel.classList.add('zen-top');
         }
         clearTimeout(scrollTimer);
         scrollTimer = setTimeout(() => {
@@ -624,6 +744,7 @@ ${sanitizeMarkdown(mdContent)}
             toolbar.classList.remove('hidden');
             readingView.classList.remove('zen');
             rawView.classList.remove('zen');
+            tocPanel.classList.remove('zen-top');
           }
         }, 150);
       }
@@ -634,10 +755,14 @@ ${sanitizeMarkdown(mdContent)}
         toolbar.classList.remove('hidden');
         readingView.classList.remove('zen');
         rawView.classList.remove('zen');
+        tocPanel.classList.remove('zen-top');
       }
     });
 
     // ── Button events ──
+    btnToc.addEventListener('click', toggleToc);
+    btnCloseToc.addEventListener('click', () => setTocOpen(false, true));
+    tocBackdrop.addEventListener('click', () => setTocOpen(false, true));
     if (btnOpen) btnOpen.addEventListener('click', openFile);
     if (btnWatch) btnWatch.addEventListener('click', toggleWatch);
     btnRaw.addEventListener('click', toggleRaw);
