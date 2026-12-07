@@ -22,12 +22,12 @@
   "content_scripts": [
     {
       "matches": [
-        "file://*/*.md",
-        "file://*/*.markdown",
-        "file://*/*.mdown",
-        "file://*/*.mkd",
-        "file://*/*.MD",
-        "file://*/*.MARKDOWN",
+        "file:///*.md",
+        "file:///*.markdown",
+        "file:///*.mdown",
+        "file:///*.mkd",
+        "file:///*.MD",
+        "file:///*.MARKDOWN",
         "http://*/*.md",
         "http://*/*.md?*",
         "http://*/*.markdown",
@@ -67,33 +67,11 @@
         "styles/viewer.css"
       ],
       "matches": [
-        "file://*/*.md",
-        "file://*/*.markdown",
-        "file://*/*.mdown",
-        "file://*/*.mkd",
-        "file://*/*.MD",
-        "file://*/*.MARKDOWN",
-        "http://*/*.md",
-        "http://*/*.md?*",
-        "http://*/*.markdown",
-        "http://*/*.markdown?*",
-        "http://*/*.mdown",
-        "http://*/*.mdown?*",
-        "http://*/*.mkd",
-        "http://*/*.mkd?*",
-        "http://*/*.MD",
-        "http://*/*.MD?*",
-        "https://*/*.md",
-        "https://*/*.md?*",
-        "https://*/*.markdown",
-        "https://*/*.markdown?*",
-        "https://*/*.mdown",
-        "https://*/*.mdown?*",
-        "https://*/*.mkd",
-        "https://*/*.mkd?*",
-        "https://*/*.MD",
-        "https://*/*.MD?*"
-      ]
+        "file:///*",
+        "http://*/*",
+        "https://*/*"
+      ],
+      "use_dynamic_url": true
     }
   ]
 }
